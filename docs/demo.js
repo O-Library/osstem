@@ -2444,6 +2444,25 @@ var ADMIN_API = {
   fillCovers: function () { return withLock_(function () { return fillCovers_(120); }); },
 };
 
+// 데모: 저장된 데이터의 투표가 마감됐으면 가장 최근 투표를 다시 열어 항상 투표를 체험할 수 있게 함 (기존 투표 기록은 유지)
+function keepDemoRoundOpen_() {
+  try {
+    if (currentRound_()) return;
+    var today = today_();
+    var last = rows_('rounds').filter(function (r) { return (r.candidates || []).length; })
+      .sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); })[0];
+    if (!last) return;
+    last.status = '진행'; last.startDate = today; last.endDate = addDays_(today, 7); last.result = null;
+    save_('rounds', last);
+    var reqs = rows_('requests').filter(function (q) { return (last.candidates || []).indexOf(q.id) >= 0; });
+    reqs.forEach(function (q) { q.status = '투표중'; q.roundId = last.id; q.decidedAt = ''; });
+    save_('requests', reqs);
+    syncVotes_(last);
+    _tables = {}; _cats = null; _empMap = null;
+    window.__demoSave();
+  } catch (e) { console.error('keepDemoRoundOpen', e); }
+}
+
 var CURRENT_ADMIN = '관리자';
 
 // 화면 → 서버 단일 진입점. 결과는 JSON 문자열로 돌려줌
@@ -2471,7 +2490,7 @@ function rpc(name, args, token) {
   INITIAL_ADMIN_PASSWORD = 'demo1234';
   OLD_SHEET_ID = 'DEMO_OLD';
   var M = window.__mock;
-  if (window.__demoLoad()) { _tables = {}; _cats = null; _empMap = null; return; }
+  if (window.__demoLoad()) { _tables = {}; _cats = null; _empMap = null; keepDemoRoundOpen_(); return; }
   // 기존 「2026 오스템문고 대출현황」 시트를 그대로 넣고, 실제 서비스와 같은 이관(setup)을 실행
   var O = window.__OLD, old = new M.Spreadsheet('DEMO_OLD', '2026 오스템문고 대출현황');
   old.sheets = [new M.Sheet('오스템도서분류', window.__CATS, 1), new M.Sheet('도서목록', O.books, 2), new M.Sheet('대출현황', O.loans, 3)];
